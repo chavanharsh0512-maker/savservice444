@@ -1,5 +1,6 @@
-var CONFIG=Object.assign({},window.SAV_DEFAULT_CONFIG);
 (function(){
+if(typeof window==="undefined"||typeof document==="undefined")return;
+var CONFIG=Object.assign({},window.SAV_DEFAULT_CONFIG||{});
 var APP=document.getElementById("app");
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
 function ic(n,st){return '<svg class="i"'+(st?' style="'+st+'"':'')+'><use href="#'+n+'"/></svg>'}
