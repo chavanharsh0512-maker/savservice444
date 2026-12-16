@@ -1,48 +1,54 @@
 # SAV Service website
 
-A 9-page static website plus an admin dashboard. No build step, no server needed.
+Static HTML pages and styles are served directly by Vercel. The `/api` directory
+contains Node.js Functions for enquiries, settings and administrator sessions.
+PostgreSQL is provided by Neon; local development keeps using SQLite.
 
-Pages: index.html (Home), about.html, cctv.html, wifi.html, computers.html,
-rentals.html, projects.html, faq.html, contact.html.
-Shared files: style.css, app.js.
+Pages: `index.html`, `about.html`, `cctv.html`, `wifi.html`, `computers.html`,
+`rentals.html`, `projects.html`, `faq.html`, `contact.html`, and `admin.html`.
 
-## Run it
-Run `node server.js` and open `http://127.0.0.1:5500`.
-The Node server serves the website and stores submitted enquiries in
-`sav-service.db` using SQLite.
+## Vercel deployment
 
-## Admin dashboard
-Open `admin.html` for a browser-based content dashboard. The admin page can
-update SAV Service's contact details and WhatsApp number on this browser.
-Settings are stored in `localStorage`; they do not change other visitors or
-other devices until saved through a real backend.
-The dashboard also includes a static browser login screen for Sanjay. It is
-not server authentication and must not be treated as secure access control.
+1. Import this GitHub repository into Vercel. Use the repository root as the
+   project root and the "Other" framework preset; no build command or output
+   directory is needed.
+2. Create a Neon PostgreSQL database and run [`db/schema.sql`](db/schema.sql)
+   once in its SQL editor.
+3. Add these environment variables in Vercel for Production (and Preview if
+   needed):
+   - `DATABASE_URL`: the Neon connection string.
+   - `ADMIN_PASSWORD_HASH`: output from `npm run hash-password`. Choose a new,
+     unique password with at least 16 characters; do not reuse the old
+     browser-only password.
+   - `ADMIN_SESSION_SECRET`: generate with
+     `node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"`.
+4. Deploy. Visit `/admin.html` to sign in.
 
-## Edit contact details
-Open app.js. The first lines hold a CONFIG object with the WhatsApp number,
-phone, email, address, service areas and hours. After changing it, the pages
-update on load. The pre-filled text inside the HTML files refreshes
-automatically from CONFIG when the page opens.
+The admin password is verified by a serverless function. Successful sign-in
+sets a signed, HTTP-only, same-site cookie that expires after eight hours.
+Enquiry listing and website settings require this session. Public contact
+details come from the database, and changes made in Site settings apply to all
+visitors.
 
-## Contact form
-The form checks the fields and opens WhatsApp with the message pre-filled.
-It does not store enquiries on a server. To store leads you need a backend
-or a form service.
+## Local development
 
-## Fonts
-Space Grotesk and DM Sans load from Google Fonts. Without internet the site
-falls back to system fonts.
+Install dependencies, create `.env.local` from `.env.example`, and set the
+password hash and session secret. The local server uses SQLite, so it does not
+need `DATABASE_URL`; that variable is required by Vercel Functions.
 
-## Images
-The hero and gallery images are drawn with SVG. To use real photos, replace
-the art() output in app.js with <img> tags.
+```sh
+npm install
+npm run hash-password
+npm start
+```
 
-## 404 page
-404.html is the "page not found" page. Netlify, Vercel and GitHub Pages use it
-automatically. On Apache or cPanel, add this line to a file named .htaccess:
+Open `http://127.0.0.1:5500`. The local server stores enquiries and settings in
+the ignored `sav-service.db`; the Vercel Functions store them in Neon. Run
+`npm test` for the focused authentication checks.
 
-    ErrorDocument 404 /404.html
+## Notes
 
-404.html loads its files from the site root (it uses <base href="/">), so host
-the site at the root of a domain or subdomain.
+- The previous `sav-service.db` file is local-only and is not included in
+  deployments. Existing local enquiries are not migrated to Neon.
+- Fonts load from Google Fonts and fall back to system fonts offline.
+- The hero and gallery artwork is generated with SVG in `app.js`.

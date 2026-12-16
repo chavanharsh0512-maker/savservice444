@@ -62,7 +62,7 @@
       <h1>Sign in</h1>
       <p>Enter the admin password to continue.</p>
       <form id="loginForm" novalidate>
-        <label>Password<input id="password" type="password" autocomplete="current-password"></label>
+        <label>Password<input id="password" type="password" autocomplete="current-password" required></label>
         <button class="btn p" type="submit" style="width:100%;justify-content:center;margin-top:.8rem">Sign in</button>
         <p id="loginStatus" role="alert"></p>
       </form>
@@ -104,7 +104,7 @@
             <div class="activity">
               <div class="activity-row" style="grid-template-columns:1fr auto"><div><b>Service pages</b><p>4 active pages</p></div><span class="status">Published</span></div>
               <div class="activity-row" style="grid-template-columns:1fr auto"><div><b>Project gallery</b><p>6 sample entries</p></div><span class="status">Published</span></div>
-              <div class="activity-row" style="grid-template-columns:1fr auto"><div><b>Contact details</b><p>Manage in Site settings</p></div><span class="status">Local</span></div>
+              <div class="activity-row" style="grid-template-columns:1fr auto"><div><b>Contact details</b><p>Manage in Site settings</p></div><span class="status">Database</span></div>
             </div>
           </div>
         </div>
@@ -113,7 +113,7 @@
       <section class="view" id="enquiries">
         <div class="panel-card">
           <h2>Enquiry management</h2>
-          <p class="sub" style="margin:0 0 1.2rem">Enquiries submitted through the website are stored in the SQLite database.</p>
+          <p class="sub" style="margin:0 0 1.2rem">Enquiries submitted through the website are stored in the connected PostgreSQL database.</p>
           <div class="activity" id="enquiryList"><p class="sub" style="margin:0">Loading enquiries...</p></div>
         </div>
       </section>
@@ -121,7 +121,7 @@
       <section class="view" id="settings">
         <div class="panel-card">
           <h2>Contact and website settings</h2>
-          <p class="sub" style="margin:0 0 1.2rem">Saved changes apply to this browser through local storage. They are not yet published to other devices or visitors.</p>
+          <p class="sub" style="margin:0 0 1.2rem">Saved changes are stored centrally and apply to all website visitors.</p>
           <form id="settingsForm" novalidate>
             <div class="settings-grid">
               <label>WhatsApp number (digits only)<input id="whatsapp" inputmode="numeric"></label>
@@ -138,43 +138,64 @@
     </main>
   </div>
   <script>
-    var adminPasswordHash="7b881b416650db5db8009dc52e73ecfdb469e5063baf49e648852b773ddeca87";
     var loginScreen=document.getElementById("loginScreen");
     var adminShell=document.getElementById("adminShell");
+    var loginStatus=document.getElementById("loginStatus");
+    var settingKeys=["whatsapp","phone","email","address","serviceAreas","hours"];
 
     function showAdmin(){loginScreen.style.display="none";adminShell.classList.add("authenticated")}
     function hideAdmin(){adminShell.classList.remove("authenticated");loginScreen.style.display="grid"}
-    if(sessionStorage.getItem("sav-admin-auth")==="true"){showAdmin()}
+    async function readResponse(response){
+      var body;
+      try{body=await response.json()}catch(error){throw new Error("Invalid response from admin service.")}
+      if(!response.ok)throw new Error(body.error||"Request failed.");
+      return body;
+    }
 
-    async function hashPassword(value){
-      var bytes=new TextEncoder().encode(value);
-      var digest=await crypto.subtle.digest("SHA-256",bytes);
-      return Array.from(new Uint8Array(digest)).map(function(byte){return byte.toString(16).padStart(2,"0")}).join("");
+    async function checkSession(){
+      try{
+        var response=await fetch("/api/session",{credentials:"same-origin",cache:"no-store"});
+        if(response.status===401)return;
+        await readResponse(response);
+        showAdmin();
+        loadSettings();
+        loadEnquiries();
+      }catch(error){
+        loginStatus.textContent=error.message||"Could not connect to the admin service.";
+      }
     }
 
     document.getElementById("loginForm").addEventListener("submit",async function(event){
       event.preventDefault();
-      var password=document.getElementById("password").value;
-      var hash=await hashPassword(password);
-      if(hash===adminPasswordHash){
-        sessionStorage.setItem("sav-admin-auth","true");
+      loginStatus.textContent="Signing in…";
+      try{
+        var response=await fetch("/api/login",{
+          method:"POST",
+          headers:{"Content-Type":"application/json"},
+          credentials:"same-origin",
+          body:JSON.stringify({password:document.getElementById("password").value})
+        });
+        await readResponse(response);
         document.getElementById("password").value="";
+        loginStatus.textContent="";
         showAdmin();
-      }else{
-        document.getElementById("loginStatus").textContent="Incorrect password.";
+        loadSettings();
+        loadEnquiries();
+      }catch(error){
+        loginStatus.textContent=error.message==="Incorrect password."?"Incorrect password.":error.message;
       }
     });
 
-    document.getElementById("logoutButton").addEventListener("click",function(){
-      sessionStorage.removeItem("sav-admin-auth");
-      hideAdmin();
-      document.getElementById("loginStatus").textContent="";
+    document.getElementById("logoutButton").addEventListener("click",async function(){
+      try{
+        var response=await fetch("/api/logout",{method:"POST",credentials:"same-origin"});
+        await readResponse(response);
+        hideAdmin();
+        loginStatus.textContent="";
+      }catch(error){
+        document.getElementById("saveStatus").textContent="Could not sign out. Please try again.";
+      }
     });
-
-    var defaultConfig={whatsapp:"919373303148",phone:"+919373303148",email:"savservice444@gmail.com",address:"29 Gangdi Pada Dhaniv Rd, near Anganwadi, Gangde Pada, Vasai East, Dhaniv, Dhaniv Baug, Nalasopara East, Vasai-Virar, Maharashtra 401208, India",serviceAreas:"All over Mumbai",hours:"24/7"};
-    function loadConfig(){try{var saved=JSON.parse(localStorage.getItem("sav-admin-config"));return Object.assign({},defaultConfig,saved||{})}catch(e){return defaultConfig}}
-    var config=loadConfig();
-    ["whatsapp","phone","email","address","serviceAreas","hours"].forEach(function(key){document.getElementById(key).value=config[key]||""});
 
     document.querySelectorAll(".admin-nav button").forEach(function(button){
       button.addEventListener("click",function(){
@@ -187,12 +208,32 @@
       });
     });
 
-    document.getElementById("settingsForm").addEventListener("submit",function(event){
+    async function loadSettings(){
+      try{
+        var response=await fetch("/api/settings",{credentials:"same-origin",cache:"no-store"});
+        var settings=await readResponse(response);
+        settingKeys.forEach(function(key){document.getElementById(key).value=settings[key]||""});
+      }catch(error){
+        document.getElementById("saveStatus").textContent=error.message||"Could not load website settings.";
+      }
+    }
+
+    document.getElementById("settingsForm").addEventListener("submit",async function(event){
       event.preventDefault();
       var next={whatsapp:document.getElementById("whatsapp").value.trim(),phone:document.getElementById("phone").value.trim(),email:document.getElementById("email").value.trim(),address:document.getElementById("address").value.trim(),serviceAreas:document.getElementById("serviceAreas").value.trim(),hours:document.getElementById("hours").value.trim()};
-      if(!/^\d{8,15}$/.test(next.whatsapp)){document.getElementById("saveStatus").textContent="Enter a valid WhatsApp number.";return}
-      localStorage.setItem("sav-admin-config",JSON.stringify(next));
-      document.getElementById("saveStatus").textContent="Settings saved in this browser.";
+      document.getElementById("saveStatus").textContent="Saving…";
+      try{
+        var response=await fetch("/api/settings",{
+          method:"POST",
+          headers:{"Content-Type":"application/json"},
+          credentials:"same-origin",
+          body:JSON.stringify(next)
+        });
+        await readResponse(response);
+        document.getElementById("saveStatus").textContent="Settings saved for all visitors.";
+      }catch(error){
+        document.getElementById("saveStatus").textContent=error.message;
+      }
     });
 
     function escapeHtml(value){
@@ -203,9 +244,8 @@
 
     async function loadEnquiries(){
       try{
-        var response=await fetch("/api/enquiries");
-        if(!response.ok)throw new Error("Could not load enquiries");
-        var enquiries=await response.json();
+        var response=await fetch("/api/enquiries",{credentials:"same-origin",cache:"no-store"});
+        var enquiries=await readResponse(response);
         var weekAgo=Date.now()-7*24*60*60*1000;
         var weekly=enquiries.filter(function(item){return new Date(item.created_at).getTime()>=weekAgo}).length;
         document.getElementById("totalEnquiries").textContent=String(enquiries.length);
@@ -221,11 +261,16 @@
         document.getElementById("recentEnquiries").innerHTML=recent||'<p class="sub" style="margin:0">No enquiries yet.</p>';
         document.getElementById("enquiryList").innerHTML=enquiries.map(row).join("")||'<p class="sub" style="margin:0">No enquiries yet.</p>';
       }catch(error){
+        console.error("Could not load enquiries:",error);
         document.getElementById("recentEnquiries").innerHTML='<p class="sub" style="margin:0">Could not load enquiries.</p>';
         document.getElementById("enquiryList").innerHTML='<p class="sub" style="margin:0">Could not load enquiries.</p>';
+        if(error.message==="Sign in required."){
+          hideAdmin();
+          loginStatus.textContent="Your session expired. Sign in again.";
+        }
       }
     }
-    loadEnquiries();
+    checkSession();
   </script>
 </body>
 </html>

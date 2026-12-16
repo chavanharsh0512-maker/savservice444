@@ -1,0 +1,16 @@
+{
+  "name": "sav-service-website",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=22 <25"
+  },
+  "scripts": {
+    "start": "node --env-file=.env.local server.js",
+    "hash-password": "node scripts/hash-password.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.0.1"
+  }
+}

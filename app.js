@@ -1,9 +1,4 @@
-// Fill in real details. whatsapp = digits only with country code, phone = digits for tel: links.
-var CONFIG={whatsapp:"919373303148",phone:"+919373303148",email:"savservice444@gmail.com",address:"29 Gangdi Pada Dhaniv Rd, near Anganwadi, Gangde Pada, Vasai East, Dhaniv, Dhaniv Baug, Nalasopara East, Vasai-Virar, Maharashtra 401208, India",serviceAreas:"All over Mumbai",hours:"24/7"};
-try {
- var savedConfig=JSON.parse(localStorage.getItem("sav-admin-config"));
- if(savedConfig&&typeof savedConfig==="object"){CONFIG=Object.assign(CONFIG,savedConfig)}
-} catch(e){}
+var CONFIG=Object.assign({},window.SAV_DEFAULT_CONFIG);
 (function(){
 var APP=document.getElementById("app");
 function esc(s){return String(s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]})}
@@ -67,10 +62,12 @@ function wire(){
   var t="Hello SAV Service, I am "+n+" ("+p+"). I need: "+document.getElementById("svc").value+". "+document.getElementById("msg").value.trim();
   st.textContent="Saving enquiry…";
   try{
-   await fetch("/api/enquiries",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:n,phone:p,service:document.getElementById("svc").value,message:document.getElementById("msg").value.trim()})});
+   var response=await fetch("/api/enquiries",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:n,phone:p,service:document.getElementById("svc").value,message:document.getElementById("msg").value.trim()})});
+   if(!response.ok)throw new Error("Enquiry API returned "+response.status);
    st.textContent="Enquiry saved. Opening WhatsApp…";
   }catch(error){
-   st.textContent="Could not save locally. Opening WhatsApp…";
+   console.error("Could not save enquiry:",error);
+   st.textContent="Could not save your enquiry. Opening WhatsApp…";
   }
   window.open("https://wa.me/"+CONFIG.whatsapp+"?text="+encodeURIComponent(t),"_blank","noopener")})}
 document.getElementById("fdet").innerHTML='<li>Phone: '+det(CONFIG.phone,"[ADD PHONE]")+'</li><li>Email: '+det(CONFIG.email,"[ADD EMAIL]")+'</li><li>Address: '+det(CONFIG.address,"[ADD BUSINESS ADDRESS]")+'</li><li>Hours: '+det(CONFIG.hours,"[ADD WORKING HOURS]")+'</li>';
@@ -82,4 +79,13 @@ function route(){var h=document.body.getAttribute("data-page")||"home";if(!ROUTE
  nav.classList.remove("open");mb.setAttribute("aria-expanded","false");
  document.title=(h==="home"?"":(label||"Page not found")+" | ")+"SAV Service | Security & IT Solutions";wire();window.scrollTo(0,0)}
 route();
+fetch("/api/settings").then(function(response){
+ if(!response.ok)throw new Error("Settings API returned "+response.status);
+ return response.json();
+}).then(function(settings){
+ CONFIG=Object.assign({},CONFIG,settings);
+ route();
+}).catch(function(error){
+ console.error("Could not load saved website settings:",error);
+});
 })();
